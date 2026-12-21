@@ -111,16 +111,20 @@ export const translations = {
   }
 };
 
+export function getTranslation(lang, key) {
+  return translations[lang]?.[key] ?? translations.ru[key] ?? key;
+}
+
 export function translatePage(lang, container = document) {
   const elements = container.querySelectorAll("[data-i18n]");
   elements.forEach((el) => {
     const key = el.getAttribute("data-i18n");
-    if (translations[lang] && translations[lang][key]) {
-      if (el.tagName === "INPUT" && el.type === "placeholder") {
-        el.placeholder = translations[lang][key];
-      } else {
-        el.textContent = translations[lang][key];
-      }
+    const value = getTranslation(lang, key);
+
+    if (el.tagName === "INPUT" && el.hasAttribute("placeholder")) {
+      el.placeholder = value;
+    } else {
+      el.textContent = value;
     }
   });
 }

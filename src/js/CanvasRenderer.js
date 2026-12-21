@@ -1,26 +1,17 @@
 import { steps } from './steps.js';
-import { audioController } from './AudioController.js';
+import { DOT_COLORS, DOT_RADIUS_BY_SIZE } from './settings.js';
+import { getMotionPosition } from './motion.js';
 
 class CanvasRenderer {
-  constructor(canvasElement) {
+  constructor(canvasElement, onMidpoint = null) {
     this.canvas = canvasElement;
     this.ctx = canvasElement.getContext('2d');
+    this.onMidpoint = onMidpoint;
     
     this.width = 0;
     this.height = 0;
     this.margin = 60; // Отступы от краев
     
-    this.dotRadiusMap = {
-      small: 8,
-      medium: 14,
-      large: 22
-    };
-
-    this.colorMap = {
-      green: { base: '#34d399', glow: 'rgba(52, 211, 153, 0.5)' },
-      yellow: { base: '#fbbf24', glow: 'rgba(251, 191, 36, 0.5)' },
-      cyan: { base: '#22d3ee', glow: 'rgba(34, 211, 238, 0.5)' }
-    };
 
     // Отслеживание смены направлений внутри шага
     this.lastStepIndex = -1;
@@ -41,10 +32,9 @@ class CanvasRenderer {
     this.width = rect.width;
     this.height = rect.height;
     
-    this.canvas.width = this.width * dpr;
-    this.canvas.height = this.height * dpr;
-    
-    this.ctx.scale(dpr, dpr);
+    this.canvas.width = Math.round(this.width * dpr);
+    this.canvas.height = Math.round(this.height * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     
     // Адаптивные отступы под мобильные устройства
     if (this.width < 500) {
@@ -73,8 +63,8 @@ class CanvasRenderer {
     const speed = state.dotSpeed === 'slow' ? 0.6 : 1.0;
     const t_adj = t * speed;
 
-    const size = this.dotRadiusMap[state.dotSize] || 14;
-    const colors = this.colorMap[state.dotColor] || this.colorMap.green;
+    const size = DOT_RADIUS_BY_SIZE[state.dotSize] || DOT_RADIUS_BY_SIZE.medium;
+    const colors = DOT_COLORS[state.dotColor] || DOT_COLORS.green;
 
     // В режиме калибровки рисуем рамку-ориентир и точку по центру
     if (state.currentScreen === 'calibration') {
@@ -85,144 +75,45 @@ class CanvasRenderer {
 
     if (state.currentScreen !== 'exercise') return;
 
-    let x = this.width / 2;
-    let y = this.height / 2;
     let shouldDraw = true;
-
-    const xMin = this.margin;
-    const xMax = this.width - this.margin;
-    const yMin = this.margin;
-    const yMax = this.height - this.margin;
-
-    const rx = (xMax - xMin) / 2;
-    const ry = (yMax - yMin) / 2;
+    let position = null;
     const xCenter = this.width / 2;
     const yCenter = this.height / 2;
+    const bounds = {
+      xMin: this.margin,
+      xMax: this.width - this.margin,
+      yMin: this.margin,
+      yMax: this.height - this.margin
+    };
 
-    switch (step.type) {
-      case 'static':
+    if (step.type === 'static' || step.type === 'final') {
+      shouldDraw = false;
+    } else if (step.type === 'blink') {
+      const pulse = Math.sin(t * Math.PI * 1.5);
+      const pulseSize = size * (1 + 0.15 * pulse);
+      const opacity = 0.2 + 0.15 * pulse;
+
+      this.drawPulseRing(xCenter, yCenter, size * 2.5, colors.base, opacity);
+      this.drawOrb(xCenter, yCenter, pulseSize, colors.base, colors.glow);
+      shouldDraw = false;
+    } else {
+      position = getMotionPosition(step.type, {
+        elapsedSeconds: t,
+        animatedSeconds: t_adj,
+        duration: step.duration,
+        bounds
+      });
+
+      if (!position) {
         shouldDraw = false;
-        break;
-
-      case 'vertical': {
-        // Вертикаль с паузами 1 сек. Полный цикл = 8 сек
-        const period = 8;
-        const p = t_adj % period;
-        if (p < 3) {
-          const factor = p / 3;
-          const eased = (1 - Math.cos(factor * Math.PI)) / 2;
-          y = yMin + eased * (yMax - yMin);
-        } else if (p < 4) {
-          y = yMax;
-        } else if (p < 7) {
-          const factor = (p - 4) / 3;
-          const eased = (1 - Math.cos(factor * Math.PI)) / 2;
-          y = yMax - eased * (yMax - yMin);
-        } else {
-          y = yMin;
-        }
-        break;
+      } else if (position.afterMidpoint && !this.playedMidStepChime) {
+        if (this.onMidpoint) this.onMidpoint();
+        this.playedMidStepChime = true;
       }
-
-      case 'blink': {
-        // Пульсация точки и волна в центре
-        const pulse = Math.sin(t * Math.PI * 1.5);
-        const pulseSize = size * (1 + 0.15 * pulse);
-        const opacity = 0.2 + 0.15 * pulse;
-        
-        this.drawPulseRing(xCenter, yCenter, size * 2.5, colors.base, opacity);
-        this.drawOrb(xCenter, yCenter, pulseSize, colors.base, colors.glow);
-        shouldDraw = false;
-        break;
-      }
-
-      case 'horizontal': {
-        // Горизонталь с паузами 1 сек. Полный цикл = 8 сек
-        const period = 8;
-        const p = t_adj % period;
-        if (p < 3) {
-          const factor = p / 3;
-          const eased = (1 - Math.cos(factor * Math.PI)) / 2;
-          x = xMin + eased * (xMax - xMin);
-        } else if (p < 4) {
-          x = xMax;
-        } else if (p < 7) {
-          const factor = (p - 4) / 3;
-          const eased = (1 - Math.cos(factor * Math.PI)) / 2;
-          x = xMax - eased * (xMax - xMin);
-        } else {
-          x = xMin;
-        }
-        y = yCenter;
-        break;
-      }
-
-      case 'diagonal': {
-        // Диагонали: первая половина времени из Лево-Верх в Право-Низ, вторая — из Право-Верх в Лево-Низ
-        const halfDuration = step.duration / 2; // 17.5 сек
-        const isFirstHalf = t < halfDuration;
-
-        if (!isFirstHalf && !this.playedMidStepChime) {
-          audioController.playChime();
-          this.playedMidStepChime = true;
-        }
-
-        const period = 6; // Цикл 6 секунд (2.5 сек движение, 0.5 сек пауза)
-        const p = t_adj % period;
-        let eased = 0;
-
-        if (p < 2.5) {
-          const factor = p / 2.5;
-          eased = (1 - Math.cos(factor * Math.PI)) / 2;
-        } else if (p < 3) {
-          eased = 1;
-        } else if (p < 5.5) {
-          const factor = (p - 3) / 2.5;
-          eased = 1 - (1 - Math.cos(factor * Math.PI)) / 2;
-        } else {
-          eased = 0;
-        }
-
-        if (isFirstHalf) {
-          x = xMin + eased * (xMax - xMin);
-          y = yMin + eased * (yMax - yMin);
-        } else {
-          x = xMax - eased * (xMax - xMin);
-          y = yMin + eased * (yMax - yMin);
-        }
-        break;
-      }
-
-      case 'circle': {
-        // Круг: первая половина по часовой стрелке, вторая — против
-        const halfDuration = step.duration / 2; // 22.5 сек
-        const isFirstHalf = t < halfDuration;
-
-        if (!isFirstHalf && !this.playedMidStepChime) {
-          audioController.playChime();
-          this.playedMidStepChime = true;
-        }
-
-        const period = 8; // 8 секунд на полный оборот
-        const angle = (2 * Math.PI * t_adj) / period;
-
-        if (isFirstHalf) {
-          x = xCenter + rx * Math.cos(angle - Math.PI / 2);
-          y = yCenter + ry * Math.sin(angle - Math.PI / 2);
-        } else {
-          x = xCenter + rx * Math.cos(-angle - Math.PI / 2);
-          y = yCenter + ry * Math.sin(-angle - Math.PI / 2);
-        }
-        break;
-      }
-
-      case 'final':
-        shouldDraw = false;
-        break;
     }
 
-    if (shouldDraw) {
-      this.drawOrb(x, y, size, colors.base, colors.glow);
+    if (shouldDraw && position) {
+      this.drawOrb(position.x, position.y, size, colors.base, colors.glow);
     }
   }
 

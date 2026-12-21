@@ -1,7 +1,8 @@
 import './style.css';
 import { appState } from './js/AppState.js';
+import { audioController } from './js/AudioController.js';
 import CanvasRenderer from './js/CanvasRenderer.js';
-import { translations, translatePage } from './js/i18n.js';
+import { getTranslation, translatePage } from './js/i18n.js';
 import { steps } from './js/steps.js';
 
 // Инициализация при полной загрузке DOM
@@ -18,6 +19,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const soundBtn = document.getElementById('btn-toggle-sound');
   const soundText = document.getElementById('sound-state-text');
   const langBtn = document.getElementById('lang-toggle-btn');
+  const optionGroups = [
+    { key: 'dotSize', selector: '#control-dot-size .seg-btn' },
+    { key: 'dotSpeed', selector: '#control-dot-speed .seg-btn' },
+    { key: 'dotColor', selector: '#control-dot-color .color-dot' }
+  ].map(({ key, selector }) => ({
+    key,
+    buttons: [...document.querySelectorAll(selector)]
+  }));
   
   // Кнопки переходов
   const btnStart = document.getElementById('btn-start');
@@ -45,7 +54,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const exeCanvas = document.getElementById('exercise-canvas');
 
   if (calCanvas) calibrationRenderer = new CanvasRenderer(calCanvas);
-  if (exeCanvas) exerciseRenderer = new CanvasRenderer(exeCanvas);
+  if (exeCanvas) {
+    exerciseRenderer = new CanvasRenderer(exeCanvas, () => audioController.playChime());
+  }
 
   /* -------------------------------------------------------------
    * Функции обновления интерфейса
@@ -83,22 +94,14 @@ document.addEventListener('DOMContentLoaded', () => {
       : `Step ${step.id} of ${totalSteps}`;
 
     // Заголовок и пояснения шага
-    stepTitleText.textContent = isRu 
-      ? translations.ru[step.titleKey] 
-      : translations.en[step.titleKey];
-
-    stepDescText.textContent = isRu 
-      ? translations.ru[step.descKey] 
-      : translations.en[step.descKey];
+    stepTitleText.textContent = getTranslation(appState.lang, step.titleKey);
+    stepDescText.textContent = getTranslation(appState.lang, step.descKey);
   }
 
   function updatePauseButtonUI() {
-    if (appState.isPaused) {
-      btnPause.setAttribute('data-i18n', 'btnResume');
-    } else {
-      btnPause.setAttribute('data-i18n', 'btnPause');
-    }
-    translatePage(appState.lang, btnPause);
+    const key = appState.isPaused ? 'btnResume' : 'btnPause';
+    btnPause.setAttribute('data-i18n', key);
+    btnPause.textContent = getTranslation(appState.lang, key);
   }
 
   function applyStateToSettingsUI() {
@@ -112,31 +115,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     translatePage(appState.lang, soundBtn);
 
-    // Сегментные кнопки выбора размера
-    document.querySelectorAll('#control-dot-size .seg-btn').forEach(btn => {
-      if (btn.getAttribute('data-val') === appState.dotSize) {
-        btn.classList.add('active');
-      } else {
-        btn.classList.remove('active');
-      }
-    });
-
-    // Сегментные кнопки выбора скорости
-    document.querySelectorAll('#control-dot-speed .seg-btn').forEach(btn => {
-      if (btn.getAttribute('data-val') === appState.dotSpeed) {
-        btn.classList.add('active');
-      } else {
-        btn.classList.remove('active');
-      }
-    });
-
-    // Сегментные кнопки выбора цвета
-    document.querySelectorAll('#control-dot-color .color-dot').forEach(btn => {
-      if (btn.getAttribute('data-val') === appState.dotColor) {
-        btn.classList.add('active');
-      } else {
-        btn.classList.remove('active');
-      }
+    optionGroups.forEach(({ key, buttons }) => {
+      buttons.forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-val') === appState[key]);
+      });
     });
     
     updateLanguageUI();
@@ -145,6 +127,13 @@ document.addEventListener('DOMContentLoaded', () => {
   /* -------------------------------------------------------------
    * Колбеки управления жизненным циклом AppState
    * ------------------------------------------------------------- */
+  audioController.setEnabled(appState.sound);
+  appState.onPreferenceChange = (key, value) => {
+    if (key === 'sound') audioController.setEnabled(value);
+  };
+  appState.onChime = () => audioController.playChime();
+  appState.onGong = () => audioController.playGong();
+
   appState.onScreenChange = (screen) => {
     // Переключаем активный экран в DOM
     Object.keys(screens).forEach(key => {
@@ -160,8 +149,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // Ресайзим канвас при переходе на экраны отрисовки
     if (screen === 'calibration' && calibrationRenderer) {
       calibrationRenderer.resize();
+      calibrationRenderer.draw(appState);
     } else if (screen === 'exercise') {
-      if (exerciseRenderer) exerciseRenderer.resize();
+      if (exerciseRenderer) {
+        exerciseRenderer.resize();
+        exerciseRenderer.draw(appState);
+      }
       updateStepTexts();
       updatePauseButtonUI();
     }
@@ -173,8 +166,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   appState.onTick = () => {
     if (appState.currentScreen === 'exercise') {
-      const remaining = appState.stepTimeRemaining;
-      stepTimerText.textContent = remaining < 10 ? `0${remaining}` : remaining;
+      if (exerciseRenderer) exerciseRenderer.draw(appState);
+      const timerLabel = String(appState.stepTimeRemaining).padStart(2, '0');
+      if (stepTimerText.textContent !== timerLabel) {
+        stepTimerText.textContent = timerLabel;
+      }
       
       // Обновление общего прогресс-бара
       const progress = appState.getTotalProgress();
@@ -187,6 +183,21 @@ document.addEventListener('DOMContentLoaded', () => {
   /* -------------------------------------------------------------
    * Слушатели событий
    * ------------------------------------------------------------- */
+  window.addEventListener('resize', () => {
+    if (appState.currentScreen === 'calibration' && calibrationRenderer) {
+      calibrationRenderer.draw(appState);
+    } else if (appState.currentScreen === 'exercise' && exerciseRenderer) {
+      exerciseRenderer.draw(appState);
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && appState.currentScreen === 'exercise' && !appState.isPaused) {
+      appState.togglePause();
+      updatePauseButtonUI();
+    }
+  });
+
   // Переключение языка
   langBtn.addEventListener('click', () => {
     const nextLang = appState.lang === 'ru' ? 'en' : 'ru';
@@ -200,27 +211,12 @@ document.addEventListener('DOMContentLoaded', () => {
     applyStateToSettingsUI();
   });
 
-  // Настройка размера точки
-  document.querySelectorAll('#control-dot-size .seg-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      appState.setPreference('dotSize', btn.getAttribute('data-val'));
-      applyStateToSettingsUI();
-    });
-  });
-
-  // Настройка скорости точки
-  document.querySelectorAll('#control-dot-speed .seg-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      appState.setPreference('dotSpeed', btn.getAttribute('data-val'));
-      applyStateToSettingsUI();
-    });
-  });
-
-  // Настройка цвета точки
-  document.querySelectorAll('#control-dot-color .color-dot').forEach(btn => {
-    btn.addEventListener('click', () => {
-      appState.setPreference('dotColor', btn.getAttribute('data-val'));
-      applyStateToSettingsUI();
+  optionGroups.forEach(({ key, buttons }) => {
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        appState.setPreference(key, btn.getAttribute('data-val'));
+        applyStateToSettingsUI();
+      });
     });
   });
 
@@ -266,19 +262,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  /* -------------------------------------------------------------
-   * Запуск главного цикла рендеринга и инициализации настроек
-   * ------------------------------------------------------------- */
-  function renderLoop() {
-    if (appState.currentScreen === 'calibration' && calibrationRenderer) {
-      calibrationRenderer.draw(appState);
-    } else if (appState.currentScreen === 'exercise' && exerciseRenderer) {
-      exerciseRenderer.draw(appState);
-    }
-    requestAnimationFrame(renderLoop);
-  }
-
-  // Применяем стартовые настройки и запускаем цикл
+  // Применяем стартовые настройки
   applyStateToSettingsUI();
-  requestAnimationFrame(renderLoop);
 });
