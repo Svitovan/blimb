@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title data-i18n="title">Гимнастика для глаз</title>
+    <!-- Подключение шрифтов Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  </head>
+  <body>
+    <div id="app">
+      <!-- Переключатель языка (RU/EN) -->
+      <div class="lang-switcher-container">
+        <button id="lang-toggle-btn" class="lang-toggle-btn">
+          <span class="lang-val active" id="lang-ru">RU</span>
+          <span class="lang-divider">|</span>
+          <span class="lang-val" id="lang-en">EN</span>
+        </button>
+      </div>
+
+      <!-- ЭКРАН 1: ПРИВЕТСТВИЕ И НАСТРОЙКИ -->
+      <div id="screen-welcome" class="app-screen active">
+        <div class="welcome-card glass-panel">
+          <div class="logo-area">
+            <div class="glowing-eye-icon">
+              <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </div>
+            <h1 data-i18n="title" class="title-main">Гимнастика для глаз</h1>
+            <p data-i18n="subtitle" class="title-sub">Снимите напряжение и укрепите зрение за 4 минуты</p>
+          </div>
+
+          <div class="settings-grid">
+            <!-- Выбор звука -->
+            <div class="setting-item">
+              <label class="setting-label" data-i18n="soundLabel">Звуковое сопровождение</label>
+              <div class="setting-control">
+                <button id="btn-toggle-sound" class="toggle-switch-btn">
+                  <span class="switch-state-text" id="sound-state-text" data-i18n="soundOn">Вкл</span>
+                  <div class="switch-track">
+                    <span class="switch-thumb"></span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Размер точки -->
+            <div class="setting-item">
+              <label class="setting-label" data-i18n="sizeLabel">Размер точки</label>
+              <div class="setting-control segmented-control" id="control-dot-size">
+                <button class="seg-btn" data-val="small" data-i18n="sizeSmall">Маленький</button>
+                <button class="seg-btn active" data-val="medium" data-i18n="sizeMedium">Средний</button>
+                <button class="seg-btn" data-val="large" data-i18n="sizeLarge">Большой</button>
+              </div>
+            </div>
+
+            <!-- Скорость точки -->
+            <div class="setting-item">
+              <label class="setting-label" data-i18n="speedLabel">Скорость движения</label>
+              <div class="setting-control segmented-control" id="control-dot-speed">
+                <button class="seg-btn active" data-val="normal" data-i18n="speedNormal">Нормальная</button>
+                <button class="seg-btn" data-val="slow" data-i18n="speedSlow">Замедленная</button>
+              </div>
+            </div>
+
+            <!-- Цвет точки -->
+            <div class="setting-item">
+              <label class="setting-label" data-i18n="colorLabel">Цвет точки</label>
+              <div class="setting-control color-control" id="control-dot-color">
+                <button class="color-dot green active" data-val="green" title="Green" aria-label="Green"></button>
+                <button class="color-dot yellow" data-val="yellow" title="Yellow" aria-label="Yellow"></button>
+                <button class="color-dot cyan" data-val="cyan" title="Cyan" aria-label="Cyan"></button>
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-start" class="btn btn-primary btn-large btn-glow" data-i18n="btnStart">Начать гимнастику</button>
+        </div>
+      </div>
+
+      <!-- ЭКРАН 2: ПОДГОТОВКА / КАЛИБРОВКА -->
+      <div id="screen-calibration" class="app-screen">
+        <div class="calibration-container">
+          <div class="calibration-card glass-panel">
+            <h2 data-i18n="calibrationTitle" class="screen-title">Подготовка</h2>
+            <p data-i18n="calibrationText" class="instruction-text">
+              Сядьте ровно на расстоянии 50–70 см от экрана. Зафиксируйте голову — двигаться должны только ваши глаза. Обратите внимание на рамку ниже: точка будет двигаться в этих границах. Если рамка слишком большая, отрегулируйте масштаб страницы.
+            </p>
+            
+            <div class="canvas-wrapper">
+              <canvas id="calibration-canvas"></canvas>
+            </div>
+
+            <button id="btn-calibration-ready" class="btn btn-primary btn-large" data-i18n="calibrationReady">Я готов, начать</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ЭКРАН 3: ТРЕНИРОВКА / УПРАЖНЕНИЯ -->
+      <div id="screen-exercise" class="app-screen fullscreen-mode">
+        <canvas id="exercise-canvas"></canvas>
+        
+        <!-- Верхняя информационная панель -->
+        <div class="overlay-top glass-panel">
+          <div class="header-left">
+            <div class="step-badge">
+              <span id="step-number-text">Шаг 0 из 8</span>
+            </div>
+            <h3 id="step-title-text" class="step-title">Название упражнения</h3>
+          </div>
+          <div class="header-right">
+            <div id="step-timer-text" class="timer-display">00</div>
+          </div>
+          <!-- Индикатор прогресса всей тренировки -->
+          <div class="progress-bar-container">
+            <div id="total-progress-bar" class="progress-bar-fill"></div>
+          </div>
+        </div>
+
+        <!-- Нижняя панель управления -->
+        <div class="overlay-bottom glass-panel">
+          <p id="step-desc-text" class="step-desc">Инструкция...</p>
+          <div class="exercise-controls">
+            <button id="btn-exercise-exit" class="btn btn-secondary" data-i18n="btnExit">Выйти</button>
+            <button id="btn-exercise-pause" class="btn btn-primary btn-glow" data-i18n="btnPause">Пауза</button>
+            <button id="btn-exercise-skip" class="btn btn-secondary" data-i18n="btnSkip">Пропустить шаг</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ЭКРАН 4: ФИНАЛ / РЕЛАКСАЦИЯ -->
+      <div id="screen-final" class="app-screen">
+        <div class="final-card glass-panel text-center">
+          <div class="success-icon-area">
+            <svg class="checkmark-svg" viewBox="0 0 52 52">
+              <circle class="checkmark-circle" cx="26" cy="26" r="25" fill="none"/>
+              <path class="checkmark-check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+            </svg>
+          </div>
+          <h2 data-i18n="finalTitle" class="screen-title text-glow">Отличная работа!</h2>
+          <p data-i18n="finalSubtitle" class="final-desc">Комплекс упражнений успешно завершен.</p>
+          
+          <div class="palming-box text-left">
+            <h4 data-i18n="palmingTitle" class="palming-title">Техника Пальминга</h4>
+            <p data-i18n="palmingText" class="palming-desc">
+              Разотрите ладони друг о друга, чтобы они стали теплыми. Приложите их к закрытым глазам так, чтобы полностью заблокировать свет, но не давить на глазные яблоки. Побудьте в этом состоянии тепла и темноты до окончания таймера.
+            </p>
+            <div class="palming-timer">
+              <span data-i18n="palmingTimer">Осталось времени расслабления:</span>
+              <span id="palming-countdown" class="countdown-number">20</span>
+              <span data-i18n="sec">сек.</span>
+            </div>
+          </div>
+
+          <button id="btn-restart" class="btn btn-primary btn-glow btn-large" data-i18n="btnRestart">Начать заново</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
